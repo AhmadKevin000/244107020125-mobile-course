@@ -57,6 +57,10 @@ class AnnouncementRepositoryImpl implements AnnouncementRepository {
     ),
   );
 
+  /// Indeks O(1) untuk lookup by id (optimasi Minggu 11; sebelumnya linear
+  /// scan O(n) pada setiap pembukaan halaman detail / deep link).
+  static final _byId = {for (final item in _items) item.id: item};
+
   @override
   Future<({List<Announcement> announcements, Failure? failure})>
   fetchAnnouncements() async {
@@ -67,9 +71,8 @@ class AnnouncementRepositoryImpl implements AnnouncementRepository {
   Future<({Announcement? announcement, Failure? failure})> fetchById(
     String id,
   ) async {
-    for (final item in _items) {
-      if (item.id == id) return (announcement: item, failure: null);
-    }
+    final item = _byId[id];
+    if (item != null) return (announcement: item, failure: null);
     return (
       announcement: null,
       failure: const LocalFailure('Pengumuman tidak ditemukan.'),

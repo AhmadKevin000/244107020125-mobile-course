@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/repositories/announcement_repository_impl.dart';
@@ -33,10 +35,22 @@ final announcementsProvider = FutureProvider<List<Announcement>>((ref) async {
 /// Riverpod 3 sudah menghapus `StateProvider`; state mutable modern
 /// ditulis dengan [Notifier].
 class SearchQuery extends Notifier<String> {
-  @override
-  String build() => '';
+  static const _debounce = Duration(milliseconds: 300);
+  Timer? _timer;
 
-  void set(String value) => state = value;
+  @override
+  String build() {
+    ref.onDispose(() => _timer?.cancel());
+    return '';
+  }
+
+  /// Menyimpan query dengan debounce 300 ms (optimasi Minggu 11): ketikan
+  /// cepat tidak memicu re-filter list pada setiap keystroke, hanya setelah
+  /// pengguna berhenti mengetik.
+  void set(String value) {
+    _timer?.cancel();
+    _timer = Timer(_debounce, () => state = value);
+  }
 }
 
 final searchQueryProvider = NotifierProvider<SearchQuery, String>(

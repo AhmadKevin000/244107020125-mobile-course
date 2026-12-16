@@ -6,6 +6,7 @@ import '../../../../infrastructure/messaging/push_provider.dart';
 import '../../../../infrastructure/network/api_error_mapper.dart';
 import '../../../../routes.dart';
 import '../../../auth/presentation/providers/auth_providers.dart';
+import '../../domain/entities/announcement.dart';
 import '../providers/announcement_providers.dart';
 
 class HomePage extends ConsumerWidget {
@@ -15,6 +16,14 @@ class HomePage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final token = ref.watch(fcmTokenProvider);
     final announcements = ref.watch(announcementsProvider);
+    final filtered = ref.watch(filteredAnnouncementsProvider);
+
+    final itemCount = announcements.when(
+      loading: () => 2,
+      error: (error, _) => 2,
+      data: (_) => filtered.isEmpty ? 2 : filtered.length + 2,
+    );
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Campus Notify'),
@@ -31,12 +40,56 @@ class HomePage extends ConsumerWidget {
           ),
         ],
       ),
-      body: ListView(
+      body: ListView.builder(
         padding: const EdgeInsets.all(16),
-        children: [
-          Text('Pengumuman', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 8),
-          TextField(
+        // Daftar dibangun lazy (optimasi Minggu 11): hanya item yang masuk
+        // viewport yang di-build, bukan seluruh 30 pengumuman sekaligus.
+        itemCount: itemCount,
+        itemBuilder: (context, index) {
+          // Header: judul + kolom pencarian.
+          if (index == 0) {
+            return const _HomeHeader();
+          }
+          if (itemCount == 2) {
+            // Tidak ada item daftar: tampilkan state (loading/error/kosong).
+            return announcements.when(
+              loading: () => const Padding(
+                padding: EdgeInsets.symmetric(vertical: 24),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+              error: (error, _) => Text(messageForError(error)),
+              data: (_) => const _EmptyState(),
+            );
+          }
+          // Footer: debug FCM.
+          if (index == itemCount - 1) {
+            return DebugFcmCard(token: token);
+          }
+          final item = filtered[index - 1];
+          return AnnouncementTile(
+            announcement: item,
+            onTap: () => context.go(AppRoute.announcementOf(item.id)),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Header beranda: judul section dan kolom pencarian. Dibuat widget terpisah
+/// supaya subtree-nya tidak ikut rebuild saat daftar item berganti.
+class _HomeHeader extends StatelessWidget {
+  const _HomeHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Pengumuman', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8),
+        Consumer(
+          builder: (context, ref, _) => TextField(
             onChanged: (value) =>
                 ref.read(searchQueryProvider.notifier).set(value),
             decoration: const InputDecoration(
@@ -46,64 +99,88 @@ class HomePage extends ConsumerWidget {
               isDense: true,
             ),
           ),
-          const SizedBox(height: 8),
-          announcements.when(
-            loading: () => const Padding(
-              padding: EdgeInsets.symmetric(vertical: 24),
-              child: Center(child: CircularProgressIndicator()),
-            ),
-            error: (error, _) => Text(messageForError(error)),
-            data: (_) {
-              final items = ref.watch(filteredAnnouncementsProvider);
-              if (items.isEmpty) {
-                return const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 32),
-                  child: Column(
-                    children: [
-                      Icon(Icons.search_off, size: 48),
-                      SizedBox(height: 12),
-                      Text('Tidak ada pengumuman yang cocok'),
-                    ],
-                  ),
-                );
-              }
-              return Column(
-                children: [
-                  for (final item in items)
-                    Card(
-                      child: ListTile(
-                        title: Text(item.title),
-                        subtitle: Text(item.body),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () =>
-                            context.go(AppRoute.announcementOf(item.id)),
-                      ),
-                    ),
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: 24),
-          Text('Debug FCM', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 8),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Registration token (terpotong)'),
-                  const SizedBox(height: 4),
-                  Text(
-                    _truncate(token),
-                    style: const TextStyle(fontFamily: 'monospace'),
-                  ),
-                ],
-              ),
-            ),
-          ),
+        ),
+        const SizedBox(height: 8),
+      ],
+    );
+  }
+}
+
+/// State kosong saat hasil pencarian tidak ada yang cocok.
+class _EmptyState extends StatelessWidget {
+  const _EmptyState();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: 32),
+      child: Column(
+        children: [
+          Icon(Icons.search_off, size: 48),
+          SizedBox(height: 12),
+          Text('Tidak ada pengumuman yang cocok'),
         ],
       ),
+    );
+  }
+}
+
+/// Tile satu pengumuman (extract widget — optimasi Minggu 11): constructor
+/// konstan membuat elemen dapat direuse Flutter tanpa rebuild subtree.
+class AnnouncementTile extends StatelessWidget {
+  const AnnouncementTile({
+    super.key,
+    required this.announcement,
+    required this.onTap,
+  });
+
+  final Announcement announcement;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: ListTile(
+        title: Text(announcement.title),
+        subtitle: Text(announcement.body),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: onTap,
+      ),
+    );
+  }
+}
+
+/// Kartu debug FCM di footer beranda.
+class DebugFcmCard extends StatelessWidget {
+  const DebugFcmCard({super.key, required this.token});
+
+  final String? token;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: 24),
+        Text('Debug FCM', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Registration token (terpotong)'),
+                const SizedBox(height: 4),
+                Text(
+                  _truncate(token),
+                  style: const TextStyle(fontFamily: 'monospace'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
