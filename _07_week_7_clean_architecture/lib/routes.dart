@@ -9,6 +9,7 @@ abstract final class AppRoute {
   static const home = '/';
   static const announcementPrefix = '/pengumuman';
   static const announcementPattern = '/pengumuman/:id';
+  static const assistant = '/asisten';
 
   static String announcementOf(Object id) => '$announcementPrefix/$id';
 }

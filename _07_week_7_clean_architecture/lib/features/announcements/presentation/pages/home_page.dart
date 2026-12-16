@@ -20,6 +20,11 @@ class HomePage extends ConsumerWidget {
         title: const Text('Campus Notify'),
         actions: [
           IconButton(
+            tooltip: 'Asisten AI',
+            onPressed: () => context.go(AppRoute.assistant),
+            icon: const Icon(Icons.smart_toy_outlined),
+          ),
+          IconButton(
             tooltip: 'Keluar',
             onPressed: () => ref.read(authStateProvider.notifier).logout(),
             icon: const Icon(Icons.logout),

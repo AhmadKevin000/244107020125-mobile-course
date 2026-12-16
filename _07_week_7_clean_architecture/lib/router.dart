@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'features/announcements/presentation/pages/announcement_page.dart';
 import 'features/announcements/presentation/pages/home_page.dart';
+import 'features/assistant/presentation/pages/assistant_page.dart';
 import 'features/auth/presentation/pages/login_page.dart';
 import 'features/auth/presentation/providers/auth_providers.dart';
 import 'routes.dart';
@@ -33,6 +34,10 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(path: AppRoute.login, builder: (_, _) => const LoginPage()),
       GoRoute(path: AppRoute.home, builder: (_, _) => const HomePage()),
+      GoRoute(
+        path: AppRoute.assistant,
+        builder: (_, _) => const AssistantPage(),
+      ),
       GoRoute(
         path: AppRoute.announcementPattern,
         builder: (_, state) =>
