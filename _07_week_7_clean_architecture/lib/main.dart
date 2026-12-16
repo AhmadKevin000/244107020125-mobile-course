@@ -16,7 +16,7 @@ import 'router.dart';
 /// menulis ringkasan per jendela 60 frame ke file agar bisa dievaluasi
 /// dengan `adb shell cat` (console print tidak andal di profile mode).
 class _PerfCollector {
-  static late final String _perfPath = () {
+  static final String _perfPath = () {
     try {
       return '${Directory.systemTemp.path}/perf.jsonl';
     } catch (_) {
