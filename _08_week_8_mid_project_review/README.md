@@ -72,7 +72,7 @@ dan `main` tidak lagi menerima commit langsung.
 
 #### Bukti Eksekusi:
 
-![GitFlow](../_07_week_7_clean_architecture/screenshots/14-gitflow-week8.png)
+![GitFlow](screenshots/14-gitflow-week8.png)
 
 ---
 
@@ -119,7 +119,7 @@ Ringkasan hasil verifikasi:
 | 5 | Pesan error hardcoded, harusnya l10n | Saran | **Ditolak** | Aplikasi satu bahasa; kompleksitas `.arb` tidak sebanding |
 
 Dokumentasi lengkap (prompt, verifikasi per temuan, tabel usulan-vs-keputusan):
-[`docs/ai-review-vs-keputusan.md`](../_07_week_7_clean_architecture/docs/ai-review-vs-keputusan.md)
+[`docs/ai-review-vs-keputusan.md`](docs/ai-review-vs-keputusan.md)
 
 ---
 
@@ -135,7 +135,7 @@ Hasil akhir:
 
 | Pemeriksaan | Hasil |
 | --- | --- |
-| `flutter analyze` | 1 info (nama package) — keputusan tertulis di checklist |
+| `flutter analyze` | 1 info (nama package) — keputusan tertulis di [checklist](docs/review-checklist.md) |
 | `dart format --set-exit-if-changed .` | Bersih (0 changed) |
 | `flutter test` | **28/28 passed** (4 test baru: validasi login) |
 
@@ -143,11 +143,11 @@ Hasil akhir:
 
 | `flutter analyze` | `dart format` |
 | :---: | :---: |
-| ![Analyze](../_07_week_7_clean_architecture/screenshots/11-analyze-week8.png) | ![Format](../_07_week_7_clean_architecture/screenshots/12-format-week8.png) |
+| ![Analyze](screenshots/11-analyze-week8.png) | ![Format](screenshots/12-format-week8.png) |
 
 | `flutter test` |
 | :---: |
-| ![Test](../_07_week_7_clean_architecture/screenshots/13-test-week8.png) |
+| ![Test](screenshots/13-test-week8.png) |
 
 ---
 
@@ -186,11 +186,11 @@ berjalan identik dengan akhir Minggu 7 + fitur validasi baru.
 
 | Login Page (awal) | Validasi: email kosong |
 | :---: | :---: |
-| ![Login](../_07_week_7_clean_architecture/screenshots/15-login-week8.png) | ![Validasi](../_07_week_7_clean_architecture/screenshots/16-login-validasi-week8.png) |
+| ![Login](screenshots/15-login-week8.png) | ![Validasi](screenshots/16-login-validasi-week8.png) |
 
 | Validasi: format email salah | Login berhasil → Home |
 | :---: | :---: |
-| ![Format](../_07_week_7_clean_architecture/screenshots/17-format-salah-week8.png) | ![Home](../_07_week_7_clean_architecture/screenshots/18-home-week8.png) |
+| ![Format](screenshots/17-format-salah-week8.png) | ![Home](screenshots/18-home-week8.png) |
 
 ---
 
