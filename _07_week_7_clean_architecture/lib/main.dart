@@ -57,6 +57,11 @@ class _PerfCollector {
   }
 
   static void install() {
+    try {
+      File(_perfPath).parent.createSync(recursive: true);
+      File(_perfPath)
+          .writeAsStringSync('{"event":"installed"}\n', mode: FileMode.append);
+    } catch (_) {}
     SchedulerBinding.instance.addTimingsCallback(onTimings);
   }
 }
