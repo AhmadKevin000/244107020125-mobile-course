@@ -101,6 +101,14 @@ _emailError = email.isEmpty
 _passwordError = password.isEmpty ? 'Kata sandi tidak boleh kosong' : null;
 ```
 
+Kode lengkap di folder [`code/`](code/):
+
+| File | Isi |
+| --- | --- |
+| [`code/login_page.dart`](code/login_page.dart) | LoginPage hasil perbaikan (validasi email & sandi) |
+| [`code/login_validation_test.dart`](code/login_validation_test.dart) | 4 widget test validasi login |
+| [`code/pr-diff.patch`](code/pr-diff.patch) | Diff lengkap PR (222 baris, < 300 sesuai aturan PR kecil) |
+
 ---
 
 ## 4. AI Prompt Challenge & Verifikasi
