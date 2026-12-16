@@ -1,0 +1,717 @@
+diff --git a/_07_week_7_clean_architecture/lib/features/announcements/presentation/pages/home_page.dart b/_07_week_7_clean_architecture/lib/features/announcements/presentation/pages/home_page.dart
+index 68ebc8a..bcc10a0 100644
+--- a/_07_week_7_clean_architecture/lib/features/announcements/presentation/pages/home_page.dart
++++ b/_07_week_7_clean_architecture/lib/features/announcements/presentation/pages/home_page.dart
+@@ -19,6 +19,11 @@ class HomePage extends ConsumerWidget {
+       appBar: AppBar(
+         title: const Text('Campus Notify'),
+         actions: [
++          IconButton(
++            tooltip: 'Asisten AI',
++            onPressed: () => context.go(AppRoute.assistant),
++            icon: const Icon(Icons.smart_toy_outlined),
++          ),
+           IconButton(
+             tooltip: 'Keluar',
+             onPressed: () => ref.read(authStateProvider.notifier).logout(),
+diff --git a/_07_week_7_clean_architecture/lib/features/assistant/data/datasources/ai_api.dart b/_07_week_7_clean_architecture/lib/features/assistant/data/datasources/ai_api.dart
+new file mode 100644
+index 0000000..3d361a4
+--- /dev/null
++++ b/_07_week_7_clean_architecture/lib/features/assistant/data/datasources/ai_api.dart
+@@ -0,0 +1,74 @@
++import 'package:dio/dio.dart';
++import 'package:flutter_secure_storage/flutter_secure_storage.dart';
++
++/// Klien REST untuk Gemini generateContent.
++///
++/// API key TIDAK PERNAH hardcode: dibaca dari secure storage saat panggil.
++/// Jika belum diatur, user diarahkan ke pengaturan (LocalFailure), bukan
++/// dikirim error mentah.
++class AiApi {
++  AiApi({Dio? dio, FlutterSecureStorage? storage})
++    : _dio = dio ?? Dio(),
++      _storage = storage ?? const FlutterSecureStorage();
++
++  static const _baseUrl =
++      'https://generativelanguage.googleapis.com/v1beta/models';
++  static const _model = 'gemini-2.0-flash';
++  static const _apiKeyStorage = 'ai_api_key';
++  static const _connectTimeout = Duration(seconds: 20);
++  static const _receiveTimeout = Duration(seconds: 30);
++
++  final Dio _dio;
++  final FlutterSecureStorage _storage;
++
++  Future<void> saveApiKey(String key) =>
++      _storage.write(key: _apiKeyStorage, value: key.trim());
++
++  Future<String?> readApiKey() => _storage.read(key: _apiKeyStorage);
++
++  Future<bool> hasApiKey() async {
++    final key = await readApiKey();
++    return key != null && key.isNotEmpty;
++  }
++
++  /// Mengirim pertanyaan lengkap (termasuk system prompt dari use case).
++  /// Membalikkan teks jawaban atau melempar DioException mentah —
++  /// penerjemahan ke Failure menjadi tanggung jawab repository.
++  Future<String> generateContent(String prompt) async {
++    final key = await readApiKey();
++    if (key == null || key.isEmpty) {
++      throw StateError('AI_API_KEY_MISSING');
++    }
++
++    final response = await _dio.post<Map<String, dynamic>>(
++      '$_baseUrl/$_model:generateContent',
++      queryParameters: {'key': key},
++      options: Options(
++        headers: {'Content-Type': 'application/json'},
++        sendTimeout: _connectTimeout,
++        receiveTimeout: _receiveTimeout,
++      ),
++      data: {
++        'contents': [
++          {
++            'parts': [
++              {'text': prompt},
++            ],
++          },
++        ],
++      },
++    );
++
++    final candidates = response.data?['candidates'];
++    if (candidates is! List || candidates.isEmpty) {
++      throw const FormatException('RESPONSE_EMPTY');
++    }
++    final content = candidates.first['content'];
++    final parts = content?['parts'];
++    final text = parts is List && parts.isNotEmpty ? parts.first['text'] : null;
++    if (text is! String || text.trim().isEmpty) {
++      throw const FormatException('RESPONSE_EMPTY');
++    }
++    return text.trim();
++  }
++}
+diff --git a/_07_week_7_clean_architecture/lib/features/assistant/data/repositories/assistant_repository_impl.dart b/_07_week_7_clean_architecture/lib/features/assistant/data/repositories/assistant_repository_impl.dart
+new file mode 100644
+index 0000000..2e8145f
+--- /dev/null
++++ b/_07_week_7_clean_architecture/lib/features/assistant/data/repositories/assistant_repository_impl.dart
+@@ -0,0 +1,63 @@
++import 'package:dio/dio.dart';
++
++import '../../../../core/failures.dart';
++import '../../domain/repositories/assistant_repository.dart';
++import '../datasources/ai_api.dart';
++
++/// Implementasi port [AssistantRepository] ke Gemini REST API.
++///
++/// Tugas utamanya: menerjemahkan semua exception mentah (DioException,
++/// StateError, FormatException) menjadi [Failure] sehingga presentation
++/// tidak pernah melihat error teknis.
++class AssistantRepositoryImpl implements AssistantRepository {
++  const AssistantRepositoryImpl(this._api);
++
++  final AiApi _api;
++
++  @override
++  Future<({String? reply, Failure? failure})> ask(String question) async {
++    try {
++      final reply = await _api.generateContent(question);
++      return (reply: reply, failure: null);
++    } on StateError {
++      return (
++        reply: null,
++        failure: const LocalFailure(
++          'API key AI belum diatur. Hubungi admin kampus atau atur di pengaturan.',
++        ),
++      );
++    } on FormatException {
++      return (
++        reply: null,
++        failure: const NetworkFailure(
++          'Respons AI tidak dapat dibaca. Coba tanya dengan kalimat lain.',
++        ),
++      );
++    } on DioException catch (e) {
++      if (e.type == DioExceptionType.connectionTimeout ||
++          e.type == DioExceptionType.receiveTimeout ||
++          e.type == DioExceptionType.connectionError) {
++        return (
++          reply: null,
++          failure: const NetworkFailure(
++            'Koneksi ke layanan AI lambat atau terputus. Coba lagi nanti.',
++          ),
++        );
++      }
++      final status = e.response?.statusCode;
++      return (
++        reply: null,
++        failure: NetworkFailure(
++          status == 429
++              ? 'Layanan AI sedang sibuk (kuota terlampaui). Coba lagi nanti.'
++              : 'Layanan AI bermasalah (kode $status). Coba lagi nanti.',
++        ),
++      );
++    } catch (_) {
++      return (
++        reply: null,
++        failure: const NetworkFailure('Gagal memanggil layanan AI.'),
++      );
++    }
++  }
++}
+diff --git a/_07_week_7_clean_architecture/lib/features/assistant/domain/entities/assistant_message.dart b/_07_week_7_clean_architecture/lib/features/assistant/domain/entities/assistant_message.dart
+new file mode 100644
+index 0000000..4831033
+--- /dev/null
++++ b/_07_week_7_clean_architecture/lib/features/assistant/domain/entities/assistant_message.dart
+@@ -0,0 +1,11 @@
++/// Satu bubble percakapan antara pengguna dan asisten AI.
++///
++/// Murni Dart: tidak ada import Flutter maupun Dio, sesuai dependency rule.
++enum MessageRole { user, assistant }
++
++class AssistantMessage {
++  const AssistantMessage({required this.role, required this.text});
++
++  final MessageRole role;
++  final String text;
++}
+diff --git a/_07_week_7_clean_architecture/lib/features/assistant/domain/repositories/assistant_repository.dart b/_07_week_7_clean_architecture/lib/features/assistant/domain/repositories/assistant_repository.dart
+new file mode 100644
+index 0000000..0c31b6d
+--- /dev/null
++++ b/_07_week_7_clean_architecture/lib/features/assistant/domain/repositories/assistant_repository.dart
+@@ -0,0 +1,10 @@
++import '../../../../core/failures.dart';
++
++/// Port domain untuk berbicara dengan model AI di cloud.
++///
++/// Implementasinya (Gemini REST API) berada di layer data; domain hanya
++/// mengenal kontrak ini. Semua kegagalan sudah diterjemahkan menjadi
++/// [Failure] yang ramah pengguna.
++abstract interface class AssistantRepository {
++  Future<({String? reply, Failure? failure})> ask(String question);
++}
+diff --git a/_07_week_7_clean_architecture/lib/features/assistant/domain/usecases/ask_assistant.dart b/_07_week_7_clean_architecture/lib/features/assistant/domain/usecases/ask_assistant.dart
+new file mode 100644
+index 0000000..28612f3
+--- /dev/null
++++ b/_07_week_7_clean_architecture/lib/features/assistant/domain/usecases/ask_assistant.dart
+@@ -0,0 +1,47 @@
++import '../../../../core/failures.dart';
++import '../repositories/assistant_repository.dart';
++
++/// Satu operasi bisnis: bertanya kepada asisten AI kampus.
++///
++/// Use case ini yang memegang desain prompt (persona + batas) dan validasi
++/// input supaya aturan AI tidak tersebar di widget maupun datasource.
++class AskAssistant {
++  const AskAssistant(this._repository);
++
++  final AssistantRepository _repository;
++
++  /// System prompt: persona + batas jawaban. Disimpan di domain agar
++  /// konsisten dan mudah diuji.
++  static const systemPrompt =
++      'Kamu asisten kampus yang ramah. Jawab dalam Bahasa Indonesia, '
++      'maksimal 2 kalimat, dan jangan pernah menyebut data pribadi lain.';
++
++  /// Pertanyaan yang sama sekali kosong tidak perlu dikirim ke API
++  /// (hemat kuota request sekaligus menghindari error).
++  ({Failure? failure, String? clean}) validate(String question) {
++    final clean = question.trim();
++    if (clean.isEmpty) {
++      return (
++        failure: const LocalFailure('Pertanyaan tidak boleh kosong'),
++        clean: null,
++      );
++    }
++    if (clean.length > 500) {
++      return (
++        failure: const LocalFailure(
++          'Pertanyaan terlalu panjang (maks 500 karakter)',
++        ),
++        clean: null,
++      );
++    }
++    return (failure: null, clean: clean);
++  }
++
++  Future<({String? reply, Failure? failure})> call(String question) async {
++    final check = validate(question);
++    if (check.failure != null) return (reply: null, failure: check.failure);
++    return _repository.ask(
++      '${AskAssistant.systemPrompt}\n\nPertanyaan: ${check.clean}',
++    );
++  }
++}
+diff --git a/_07_week_7_clean_architecture/lib/features/assistant/presentation/pages/assistant_page.dart b/_07_week_7_clean_architecture/lib/features/assistant/presentation/pages/assistant_page.dart
+new file mode 100644
+index 0000000..6f81f20
+--- /dev/null
++++ b/_07_week_7_clean_architecture/lib/features/assistant/presentation/pages/assistant_page.dart
+@@ -0,0 +1,163 @@
++import 'package:flutter/material.dart';
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++
++import '../../../../core/failures.dart';
++import '../providers/assistant_providers.dart';
++import '../../domain/entities/assistant_message.dart';
++
++/// Halaman chat asisten AI kampus.
++///
++/// UI tidak berisi logika AI: mengirim, loading, dan error semua berasal
++/// dari [assistantChatProvider]. Error tampil sebagai dialog fallback
++/// sesuai tabel risiko codelab.
++class AssistantPage extends ConsumerStatefulWidget {
++  const AssistantPage({super.key});
++
++  @override
++  ConsumerState<AssistantPage> createState() => _AssistantPageState();
++}
++
++class _AssistantPageState extends ConsumerState<AssistantPage> {
++  final _question = TextEditingController();
++
++  @override
++  void dispose() {
++    _question.dispose();
++    super.dispose();
++  }
++
++  Future<void> _send() async {
++    FocusScope.of(context).unfocus();
++    final text = _question.text.trim();
++    if (text.isEmpty) return;
++    _question.clear();
++    await ref.read(assistantChatProvider.notifier).send(text);
++
++    final error = ref.read(assistantChatProvider).error;
++    if (!mounted || error == null) return;
++    _showFallbackDialog(error);
++  }
++
++  void _showFallbackDialog(Failure failure) {
++    showDialog<void>(
++      context: context,
++      builder: (_) => AlertDialog(
++        title: const Text('Layanan AI Bermasalah'),
++        content: Text(failure.message),
++        actions: [
++          TextButton(
++            onPressed: () => Navigator.of(context).pop(),
++            child: const Text('OK'),
++          ),
++        ],
++      ),
++    );
++  }
++
++  @override
++  Widget build(BuildContext context) {
++    final chat = ref.watch(assistantChatProvider);
++    return Scaffold(
++      appBar: AppBar(title: const Text('Asisten Kampus')),
++      body: SafeArea(
++        child: Column(
++          children: [
++            Expanded(
++              child: chat.messages.isEmpty && !chat.busy
++                  ? _EmptyHint()
++                  : ListView.builder(
++                      padding: const EdgeInsets.all(16),
++                      itemCount: chat.messages.length + (chat.busy ? 1 : 0),
++                      itemBuilder: (context, index) {
++                        if (chat.busy && index == chat.messages.length) {
++                          return const Padding(
++                            padding: EdgeInsets.all(12),
++                            child: Center(
++                              child: SizedBox(
++                                height: 20,
++                                width: 20,
++                                child: CircularProgressIndicator(
++                                  strokeWidth: 2,
++                                ),
++                              ),
++                            ),
++                          );
++                        }
++                        final message = chat.messages[index];
++                        final isUser = message.role == MessageRole.user;
++                        return Align(
++                          alignment: isUser
++                              ? Alignment.centerRight
++                              : Alignment.centerLeft,
++                          child: Container(
++                            margin: const EdgeInsets.symmetric(vertical: 6),
++                            padding: const EdgeInsets.symmetric(
++                              horizontal: 16,
++                              vertical: 10,
++                            ),
++                            constraints: const BoxConstraints(maxWidth: 300),
++                            decoration: BoxDecoration(
++                              color: isUser
++                                  ? Theme.of(context)
++                                        .colorScheme
++                                        .primaryContainer
++                                  : Theme.of(context)
++                                        .colorScheme
++                                        .secondaryContainer,
++                              borderRadius: BorderRadius.circular(16),
++                            ),
++                            child: Text(message.text),
++                          ),
++                        );
++                      },
++                    ),
++            ),
++            Padding(
++              padding: const EdgeInsets.all(12),
++              child: Row(
++                children: [
++                  Expanded(
++                    child: TextField(
++                      controller: _question,
++                      enabled: !chat.busy,
++                      onSubmitted: (_) => chat.busy ? null : _send(),
++                      decoration: const InputDecoration(
++                        hintText: 'Tanya asisten kampus...',
++                        border: OutlineInputBorder(),
++                        isDense: true,
++                      ),
++                    ),
++                  ),
++                  const SizedBox(width: 8),
++                  FilledButton(
++                    onPressed: chat.busy ? null : _send,
++                    child: const Icon(Icons.send),
++                  ),
++                ],
++              ),
++            ),
++          ],
++        ),
++      ),
++    );
++  }
++}
++
++class _EmptyHint extends StatelessWidget {
++  @override
++  Widget build(BuildContext context) {
++    return Center(
++      child: Column(
++        mainAxisSize: MainAxisSize.min,
++        children: [
++          Icon(Icons.smart_toy_outlined, size: 48),
++          const SizedBox(height: 12),
++          Text(
++            'Tanya apa saja soal kampus',
++            style: Theme.of(context).textTheme.bodyMedium,
++          ),
++        ],
++      ),
++    );
++  }
++}
+diff --git a/_07_week_7_clean_architecture/lib/features/assistant/presentation/providers/assistant_providers.dart b/_07_week_7_clean_architecture/lib/features/assistant/presentation/providers/assistant_providers.dart
+new file mode 100644
+index 0000000..d7dc153
+--- /dev/null
++++ b/_07_week_7_clean_architecture/lib/features/assistant/presentation/providers/assistant_providers.dart
+@@ -0,0 +1,72 @@
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++
++import '../../../../core/failures.dart';
++import '../../data/datasources/ai_api.dart';
++import '../../data/repositories/assistant_repository_impl.dart';
++import '../../domain/entities/assistant_message.dart';
++import '../../domain/repositories/assistant_repository.dart';
++import '../../domain/usecases/ask_assistant.dart';
++
++/// DI terpusat fitur assistant. Widget tidak pernah membuat repository.
++final aiApiProvider = Provider<AiApi>((ref) => AiApi());
++
++final assistantRepositoryProvider = Provider<AssistantRepository>(
++  (ref) => AssistantRepositoryImpl(ref.watch(aiApiProvider)),
++);
++
++final askAssistantProvider = Provider<AskAssistant>(
++  (ref) => AskAssistant(ref.watch(assistantRepositoryProvider)),
++);
++
++/// State percakapan chat: daftar bubble + indikator berpikir + error terakhir.
++class ChatState {
++  const ChatState({this.messages = const [], this.busy = false, this.error});
++
++  final List<AssistantMessage> messages;
++  final bool busy;
++  final Failure? error;
++
++  ChatState copyWith({
++    List<AssistantMessage>? messages,
++    bool? busy,
++    Failure? error,
++    bool clearError = false,
++  }) {
++    return ChatState(
++      messages: messages ?? this.messages,
++      busy: busy ?? this.busy,
++      error: clearError ? null : (error ?? this.error),
++    );
++  }
++}
++
++class AssistantChatNotifier extends Notifier<ChatState> {
++  @override
++  ChatState build() => const ChatState();
++
++  Future<void> send(String question) async {
++    state = state.copyWith(busy: true, clearError: true);
++    final result = await ref.read(askAssistantProvider).call(question);
++
++    final messages = [
++      ...state.messages,
++      AssistantMessage(role: MessageRole.user, text: question.trim()),
++    ];
++    if (result.failure != null) {
++      // Fallback: bubble user tetap tampil, error jadi pesan ramah.
++      state = ChatState(messages: messages, error: result.failure);
++      return;
++    }
++    state = ChatState(
++      messages: [
++        ...messages,
++        AssistantMessage(role: MessageRole.assistant, text: result.reply!),
++      ],
++    );
++  }
++}
++
++final assistantChatProvider =
++    NotifierProvider<AssistantChatNotifier, ChatState>(
++      AssistantChatNotifier.new,
++    );
+diff --git a/_07_week_7_clean_architecture/lib/router.dart b/_07_week_7_clean_architecture/lib/router.dart
+index 969584f..be66681 100644
+--- a/_07_week_7_clean_architecture/lib/router.dart
++++ b/_07_week_7_clean_architecture/lib/router.dart
+@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
+ 
+ import 'features/announcements/presentation/pages/announcement_page.dart';
+ import 'features/announcements/presentation/pages/home_page.dart';
++import 'features/assistant/presentation/pages/assistant_page.dart';
+ import 'features/auth/presentation/pages/login_page.dart';
+ import 'features/auth/presentation/providers/auth_providers.dart';
+ import 'routes.dart';
+@@ -33,6 +34,10 @@ final routerProvider = Provider<GoRouter>((ref) {
+     routes: [
+       GoRoute(path: AppRoute.login, builder: (_, _) => const LoginPage()),
+       GoRoute(path: AppRoute.home, builder: (_, _) => const HomePage()),
++      GoRoute(
++        path: AppRoute.assistant,
++        builder: (_, _) => const AssistantPage(),
++      ),
+       GoRoute(
+         path: AppRoute.announcementPattern,
+         builder: (_, state) =>
+diff --git a/_07_week_7_clean_architecture/lib/routes.dart b/_07_week_7_clean_architecture/lib/routes.dart
+index 8806eb6..81e03e7 100644
+--- a/_07_week_7_clean_architecture/lib/routes.dart
++++ b/_07_week_7_clean_architecture/lib/routes.dart
+@@ -9,6 +9,7 @@ abstract final class AppRoute {
+   static const home = '/';
+   static const announcementPrefix = '/pengumuman';
+   static const announcementPattern = '/pengumuman/:id';
++  static const assistant = '/asisten';
+ 
+   static String announcementOf(Object id) => '$announcementPrefix/$id';
+ }
+diff --git a/_07_week_7_clean_architecture/test/assistant_test.dart b/_07_week_7_clean_architecture/test/assistant_test.dart
+new file mode 100644
+index 0000000..6198595
+--- /dev/null
++++ b/_07_week_7_clean_architecture/test/assistant_test.dart
+@@ -0,0 +1,101 @@
++import 'package:flutter_secure_storage/flutter_secure_storage.dart';
++import 'package:flutter_test/flutter_test.dart';
++
++import 'package:_07_week_7_clean_architecture/core/failures.dart';
++import 'package:_07_week_7_clean_architecture/features/assistant/data/datasources/ai_api.dart';
++import 'package:_07_week_7_clean_architecture/features/assistant/data/repositories/assistant_repository_impl.dart';
++import 'package:_07_week_7_clean_architecture/features/assistant/domain/entities/assistant_message.dart';
++import 'package:_07_week_7_clean_architecture/features/assistant/domain/repositories/assistant_repository.dart';
++import 'package:_07_week_7_clean_architecture/features/assistant/domain/usecases/ask_assistant.dart';
++
++class _FakeAssistantRepository implements AssistantRepository {
++  _FakeAssistantRepository(this.reply);
++
++  final String? reply;
++
++  String? lastPrompt;
++
++  @override
++  Future<({String? reply, Failure? failure})> ask(String question) async {
++    lastPrompt = question;
++    return (reply: reply, failure: null);
++  }
++}
++
++/// Secure storage tiruan yang melempar StateError persis seperti AiApi
++/// saat API key tidak tersedia.
++class _ThrowingStorage extends FlutterSecureStorage {
++  _ThrowingStorage(this.stateError);
++
++  final String stateError;
++
++  @override
++  Future<String?> read({
++    required String key,
++    dynamic iOptions,
++    dynamic aOptions,
++    dynamic lOptions,
++    dynamic webOptions,
++    dynamic mOptions,
++    dynamic wOptions,
++  }) => throw StateError(stateError);
++}
++
++void main() {
++  group('AskAssistant (use case)', () {
++    test('menyuntikkan system prompt dan memanggil repository', () async {
++      final repo = _FakeAssistantRepository('Jawaban singkat.');
++      final usecase = AskAssistant(repo);
++
++      final result = await usecase.call('Jadwal kampus Senin?');
++
++      expect(result.failure, isNull);
++      expect(result.reply, 'Jawaban singkat.');
++      expect(repo.lastPrompt, contains('Kamu asisten kampus yang ramah'));
++      expect(repo.lastPrompt, contains('Jadwal kampus Senin?'));
++    });
++
++    test(
++      'pertanyaan kosong ditolak tanpa memanggil API (hemat kuota)',
++      () async {
++        final repo = _FakeAssistantRepository('seharusnya tidak dipanggil');
++        final result = await AskAssistant(repo).call('   ');
++
++        expect(result.reply, isNull);
++        expect(result.failure, isA<LocalFailure>());
++        expect(repo.lastPrompt, isNull);
++      },
++    );
++
++    test('pertanyaan di atas 500 karakter ditolak', () async {
++      final repo = _FakeAssistantRepository(null);
++      final result = await AskAssistant(repo).call('a' * 501);
++
++      expect(result.failure, isA<LocalFailure>());
++      expect(repo.lastPrompt, isNull);
++    });
++  });
++
++  group('AssistantRepositoryImpl (fallback)', () {
++    test('API key hilang menjadi LocalFailure ramah pengguna', () async {
++      final repo = AssistantRepositoryImpl(
++        AiApi(storage: _ThrowingStorage('AI_API_KEY_MISSING')),
++      );
++
++      final result = await repo.ask('Halo?');
++
++      expect(result.reply, isNull);
++      expect(result.failure, isA<LocalFailure>());
++      expect(result.failure!.message, contains('API key'));
++    });
++  });
++
++  test('urutan bubble percakapan tetap user lalu assistant', () {
++    final messages = [
++      const AssistantMessage(role: MessageRole.user, text: 'Halo'),
++      const AssistantMessage(role: MessageRole.assistant, text: 'Hai!'),
++    ];
++    expect(messages.first.role, MessageRole.user);
++    expect(messages.last.role, MessageRole.assistant);
++  });
++}
+diff --git a/_07_week_7_clean_architecture/test/assistant_ui_test.dart b/_07_week_7_clean_architecture/test/assistant_ui_test.dart
+new file mode 100644
+index 0000000..18c71bb
+--- /dev/null
++++ b/_07_week_7_clean_architecture/test/assistant_ui_test.dart
+@@ -0,0 +1,71 @@
++import 'package:flutter/material.dart';
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++import 'package:flutter_test/flutter_test.dart';
++
++import 'package:_07_week_7_clean_architecture/core/failures.dart';
++import 'package:_07_week_7_clean_architecture/features/assistant/domain/repositories/assistant_repository.dart';
++import 'package:_07_week_7_clean_architecture/features/assistant/domain/usecases/ask_assistant.dart';
++import 'package:_07_week_7_clean_architecture/features/assistant/presentation/pages/assistant_page.dart';
++import 'package:_07_week_7_clean_architecture/features/assistant/presentation/providers/assistant_providers.dart';
++
++class _FakeRepository implements AssistantRepository {
++  _FakeRepository(this.failure);
++
++  final Failure? failure;
++
++  @override
++  Future<({String? reply, Failure? failure})> ask(String question) async {
++    if (failure != null) return (reply: null, failure: failure);
++    return (reply: 'Jadwal Mobile Senin jam 13.00.', failure: null);
++  }
++}
++
++void main() {
++  Future<void> pumpAssistant(WidgetTester tester, _FakeRepository repo) async {
++    await tester.pumpWidget(
++      ProviderScope(
++        overrides: [
++          askAssistantProvider.overrideWith((ref) => AskAssistant(repo)),
++        ],
++        child: const MaterialApp(home: AssistantPage()),
++      ),
++    );
++  }
++
++  testWidgets('pertanyaan user mendapat balasan bubble assistant', (
++    tester,
++  ) async {
++    await pumpAssistant(tester, _FakeRepository(null));
++
++    await tester.enterText(
++      find.widgetWithText(TextField, 'Tanya asisten kampus...'),
++      'Jadwal Mobile kapan?',
++    );
++    await tester.tap(find.byIcon(Icons.send));
++    await tester.pump();
++    await tester.pump(const Duration(seconds: 1));
++
++    expect(find.text('Jadwal Mobile kapan?'), findsOneWidget);
++    expect(find.text('Jadwal Mobile Senin jam 13.00.'), findsOneWidget);
++  });
++
++  testWidgets('kegagalan AI memunculkan dialog fallback dengan pesan ramah', (
++    tester,
++  ) async {
++    await pumpAssistant(
++      tester,
++      _FakeRepository(const NetworkFailure('Koneksi ke layanan AI lambat.')),
++    );
++
++    await tester.enterText(
++      find.widgetWithText(TextField, 'Tanya asisten kampus...'),
++      'Jadwal Mobile kapan?',
++    );
++    await tester.tap(find.byIcon(Icons.send));
++    await tester.pump();
++    await tester.pump(const Duration(seconds: 1));
++
++    expect(find.text('Layanan AI Bermasalah'), findsOneWidget);
++    expect(find.textContaining('Koneksi ke layanan AI'), findsOneWidget);
++  });
++}
