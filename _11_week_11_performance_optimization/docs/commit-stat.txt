@@ -1,0 +1,10 @@
+commit 0ac0b19fa3faedff826080341e477f5906e6f759
+Author: AhmadKevin000 <ahmadkevinmalik01@gmail.com>
+Date:   Wed Dec 16 21:07:57 2026 +0700
+
+    feat: optimasi list lazy builder, extract widget, debounce search, lookup O(1)
+
+ .DS_Store                                          | Bin 0 -> 16388 bytes
+ .../.gitignore                                     |  48 ++
+ .../.metadata                                      |  45 +
+ .../analysis_options.yaml                          |  38 +
