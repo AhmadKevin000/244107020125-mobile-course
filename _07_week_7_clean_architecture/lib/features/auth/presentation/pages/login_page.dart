@@ -14,6 +14,25 @@ class LoginPage extends ConsumerStatefulWidget {
 class _LoginPageState extends ConsumerState<LoginPage> {
   final _email = TextEditingController(text: 'mahasiswa@kampus.ac.id');
   final _password = TextEditingController(text: 'rahasia123');
+  String? _emailError;
+  String? _passwordError;
+
+  static final RegExp _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+
+  void _validateInputs() {
+    setState(() {
+      final email = _email.text.trim();
+      final password = _password.text;
+      _emailError = email.isEmpty
+          ? 'Email tidak boleh kosong'
+          : (!_emailPattern.hasMatch(email)
+                ? 'Format email tidak valid'
+                : null);
+      _passwordError = password.isEmpty
+          ? 'Kata sandi tidak boleh kosong'
+          : null;
+    });
+  }
 
   @override
   void dispose() {
@@ -24,6 +43,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   Future<void> _submit() async {
     FocusScope.of(context).unfocus();
+    _validateInputs();
+    if (_emailError != null || _passwordError != null) return;
+
     await ref
         .read(authStateProvider.notifier)
         .login(_email.text.trim(), _password.text);
@@ -65,9 +87,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   TextField(
                     controller: _email,
                     keyboardType: TextInputType.emailAddress,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'Email',
-                      border: OutlineInputBorder(),
+                      border: const OutlineInputBorder(),
+                      errorText: _emailError,
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -75,9 +98,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     controller: _password,
                     obscureText: true,
                     onSubmitted: (_) => auth.isLoading ? null : _submit(),
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'Kata sandi',
-                      border: OutlineInputBorder(),
+                      border: const OutlineInputBorder(),
+                      errorText: _passwordError,
                     ),
                   ),
                   const SizedBox(height: 24),
