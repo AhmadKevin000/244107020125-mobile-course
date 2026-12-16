@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
@@ -12,8 +13,11 @@ import 'router.dart';
 
 /// Kolektor FrameTiming (Minggu 11): mengumpulkan metrik build/raster per
 /// frame dari engine — data yang sama yang ditampilkan DevTools — lalu
-/// mencetak ringkasan per jendela 60 frame agar bisa dievaluasi lewat logcat.
+/// menulis ringkasan per jendela 60 frame ke file agar bisa dievaluasi
+/// dengan `adb shell cat` (console print tidak andal di profile mode).
 class _PerfCollector {
+  static const _perfPath =
+      '/sdcard/Android/data/com.example.u_07_week_7_clean_architecture/files/perf.jsonl';
   static final _window = <FrameTiming>[];
 
   static void onTimings(List<FrameTiming> timings) {
@@ -30,16 +34,21 @@ class _PerfCollector {
     final avgR = rasters.fold<double>(0, (a, b) => a + b) / rasters.length;
     final j16 = builds.where((b) => b > 16.7).length;
     final j32 = builds.where((b) => b > 32.0).length;
-    // ignore: avoid_print
-    print(
-      'PERF_SUMMARY frames=${_window.length} '
-      'build_avg=${avgB.toStringAsFixed(1)}ms '
-      'build_p95=${p95.toStringAsFixed(1)}ms '
-      'raster_avg=${avgR.toStringAsFixed(1)}ms '
-      'jank16=$j16 jank32=$j32 '
-      'jank_pct=${(j16 * 100 ~/ _window.length)}%',
-    );
     _window.clear();
+
+    final json =
+        '{"frames":60,'
+        '"avg_build_ms":${avgB.toStringAsFixed(2)},'
+        '"p95_build_ms":${p95.toStringAsFixed(2)},'
+        '"avg_raster_ms":${avgR.toStringAsFixed(2)},'
+        '"jank16":$j16,"jank32":$j32}';
+    try {
+      final file = File(_perfPath);
+      file.parent.createSync(recursive: true);
+      file.writeAsStringSync('$json\n', mode: FileMode.append);
+    } catch (_) {
+      // Profiling tidak boleh mengganggu aplikasi.
+    }
   }
 
   static void install() {
