@@ -17,7 +17,7 @@ import 'router.dart';
 /// dengan `adb shell cat` (console print tidak andal di profile mode).
 class _PerfCollector {
   static const _perfPath =
-      '/sdcard/Android/data/com.example.u_07_week_7_clean_architecture/files/perf.jsonl';
+      '/data/user/0/com.example.u_07_week_7_clean_architecture/cache/perf.jsonl';
   static final _window = <FrameTiming>[];
 
   static void onTimings(List<FrameTiming> timings) {
