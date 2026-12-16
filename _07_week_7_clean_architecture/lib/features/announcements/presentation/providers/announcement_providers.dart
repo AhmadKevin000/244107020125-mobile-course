@@ -4,6 +4,7 @@ import '../../data/repositories/announcement_repository_impl.dart';
 import '../../domain/entities/announcement.dart';
 import '../../domain/repositories/announcement_repository.dart';
 import '../../domain/usecases/get_announcements.dart';
+import '../../domain/usecases/search_announcements.dart';
 
 /// DI terpusat untuk fitur announcements. Widget hanya membaca state di
 /// bawah, tidak pernah menyentuh repository atau data mock secara langsung.
@@ -16,11 +17,38 @@ final getAnnouncementsProvider = Provider<GetAnnouncements>((ref) {
   return GetAnnouncements(ref.watch(announcementRepositoryProvider));
 });
 
+final searchAnnouncementsProvider = Provider<SearchAnnouncements>(
+  (ref) => const SearchAnnouncements(),
+);
+
 /// State daftar pengumuman untuk UI.
 final announcementsProvider = FutureProvider<List<Announcement>>((ref) async {
   final result = await ref.watch(getAnnouncementsProvider).call();
   if (result.failure != null) throw result.failure!;
   return result.announcements;
+});
+
+/// Kata kunci pencarian yang diketik pengguna (state UI saja).
+///
+/// Riverpod 3 sudah menghapus `StateProvider`; state mutable modern
+/// ditulis dengan [Notifier].
+class SearchQuery extends Notifier<String> {
+  @override
+  String build() => '';
+
+  void set(String value) => state = value;
+}
+
+final searchQueryProvider = NotifierProvider<SearchQuery, String>(
+  SearchQuery.new,
+);
+
+/// Daftar pengumuman hasil filter pencarian judul. Logika filter ada di
+/// use case domain [SearchAnnouncements], bukan di widget.
+final filteredAnnouncementsProvider = Provider<List<Announcement>>((ref) {
+  final items = ref.watch(announcementsProvider).value ?? const [];
+  final query = ref.watch(searchQueryProvider);
+  return ref.watch(searchAnnouncementsProvider).call(items, query);
 });
 
 /// State satu pengumuman berdasarkan id (untuk halaman detail & deep link).
