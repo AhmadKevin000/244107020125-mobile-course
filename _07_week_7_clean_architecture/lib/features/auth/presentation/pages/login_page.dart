@@ -22,7 +22,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   void _validateInputs() {
     setState(() {
       final email = _email.text.trim();
-      final password = _password.text;
+      final password = _password.text.trim();
       _emailError = email.isEmpty
           ? 'Email tidak boleh kosong'
           : (!_emailPattern.hasMatch(email)

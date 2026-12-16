@@ -92,6 +92,16 @@ void main() {
     expect(find.text('Kata sandi tidak boleh kosong'), findsOneWidget);
   });
 
+  testWidgets('sandi berisi spasi saja dianggap kosong', (tester) async {
+    await pumpLogin(tester);
+    await fillForm(tester, email: 'mahasiswa@kampus.ac.id', password: '   ');
+
+    await tester.tap(find.byType(FilledButton));
+    await tester.pump();
+
+    expect(find.text('Kata sandi tidak boleh kosong'), findsOneWidget);
+  });
+
   testWidgets('format email salah memunculkan pesan format tidak valid', (
     tester,
   ) async {
