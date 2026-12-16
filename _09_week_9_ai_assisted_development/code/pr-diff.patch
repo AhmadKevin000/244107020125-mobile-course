@@ -1,0 +1,399 @@
+diff --git a/_07_week_7_clean_architecture/docs/ai-log.md b/_07_week_7_clean_architecture/docs/ai-log.md
+new file mode 100644
+index 0000000..e1868f4
+--- /dev/null
++++ b/_07_week_7_clean_architecture/docs/ai-log.md
+@@ -0,0 +1,144 @@
++# AI Log — Week 9 (AI-assisted Development)
++
++Fitur: **pencarian judul pengumuman + empty state** pada aplikasi Campus Notify
++(project Minggu 5–8, feature-first Clean Architecture, Riverpod, Dio).
++
++---
++
++## 1. Prompt inti (formula 5 slot)
++
++```text
++Peran: senior Flutter dev
++Konteks: Campus Notify — feature-first Clean Architecture
++(presentation -> domain <- data), Riverpod, mock repository Dio.
++Fitur announcements ada di lib/features/announcements/ dengan
++entity Announcement {id, title, body} dan use case GetAnnouncements.
++Tugas: tambah pencarian judul pengumuman di HomePage + empty state.
++Batas: jangan ubah arsitektur; logika filter WAJIB di domain use case,
++widget tidak boleh memfilter langsung; maks 80 baris kode baru per file.
++Output: kode + minimal 1 test sukses + 1 test gagal + cara uji manual.
++```
++
++Slot: peran ✔ konteks ✔ tugas ✔ batas ✔ output ✔
++
++## 2. Output awal AI (mentah, sebelum diverifikasi)
++
++AI mengusulkan:
++
++1. **Domain** — use case `SearchAnnouncements`:
++
++```dart
++class SearchAnnouncements {
++  List<Announcement> call(List<Announcement> items, String query) {
++    if (query.isEmpty) return items;
++    return items.where((a) => a.title.contains(query)).toList();
++  }
++}
++```
++
++2. **Provider** — `searchQueryProvider` (StateProvider<String>) dan
++   `filteredAnnouncementsProvider` yang menurunkan hasil filter dari
++   `announcementsProvider` + `searchQueryProvider`.
++
++3. **UI** — `TextField` pencarian di HomePage, `AnimatedSwitcher` untuk empty
++   state ("Tidak ada pengumuman yang cocok"), ikon `Icons.search_off`.
++
++4. **Test** — 2 unit test filter + 1 widget test empty state.
++
++> Catatan: output mentah AI **belum dipercaya**. Langkah berikutnya adalah
++> verifikasi 6 langkah (baca baris, grep import, cek API, analyze, test,
++> uji manual).
++
++## 3. Verifikasi 6 langkah
++
++| Langkah | Hasil |
++| --- | --- |
++| 1. Baca tiap baris | Semua baris dipahami kecuali perilaku `contains()` terhadap huruf besar/kecil — ditandai untuk dibuktikan |
++| 2. Cek import `domain/` | `grep` — use case `search_announcements.dart` hanya mengimpor entity, bebas Flutter/Dio/SQLite ✔ |
++| 3. Cek API nyata | `List.where/contains/StateProvider` adalah API stabil Dart/Flutter — dicocokkan dengan `pubspec.lock` (riverpod 2.x) ✔ |
++| 4. `flutter analyze` | Bersih setelah refactor (lihat bagian 4) |
++| 5. Test sukses + gagal | `test/search_filter_test.dart` — 2 unit test + 1 widget test empty state |
++| 6. Uji manual | Query kosong / cocok / tidak cocok di emulator (screenshot di folder laporan week 9) |
++
++## 4. Halusinasi/logika-salah yang ditemukan + bukti
++
++### Temuan 1: filter `title.contains(query)` bersifat case-sensitive
++
++- **Dampak:** query "beasiswa" **tidak** menemukan pengumuman berjudul
++  "Beasiswa prestasi" (huruf besar di awal), padahal secara UX harus ketemu.
++- **Bukti (test merah):** unit test berikut **gagal** terhadap kode awal AI:
++
++```dart
++test('filter abaikan huruf besar/kecil', () {
++  final hasil = SearchAnnouncements().call(list, 'beasiswa');
++  expect(hasil, hasLength(2)); // GAGAL: hasil hanya 1 (case-sensitive)
++});
++```
++
++- **Perbaikan:** bandingkan versi lowercase di kedua sisi
++  (`a.title.toLowerCase().contains(q)`), lalu test jadi hijau.
++- **Akar masalah:** AI menulis filter "masuk akal" tanpa membuktikan perilaku
++  `String.contains` terhadap kapitalisasi — klaim AI adalah hipotesis sampai
++  ada bukti test.
++
++### Temuan 2: API kadaluarsa — `StateProvider` tidak ada di Riverpod 3
++
++- **Output awal AI** memakai `StateProvider<String>((ref) => '')` — API versi
++  Riverpod 2. `pubspec.lock` project ini memakai **flutter_riverpod 3.4.3**
++  di mana `StateProvider` sudah dihapus dari API utama.
++- **Bukti (`flutter analyze`, error kompilasi):**
++
++```text
++error • The function 'StateProvider' isn't defined.
++       announcement_providers.dart:32:29 • undefined_function
++```
++
++- **Perbaikan:** diganti `Notifier` (API modern Riverpod 3) — kelas `SearchQuery`
++  dengan method `set()`, dibungkus `NotifierProvider`. Test override pun ikut
++  disesuaikan (`overrideWith(() => _FixedQuery(query))`).
++- **Akar masalah:** AI melatih kebanyakan kode Riverpod 2; versi package harus
++  selalu dicek dari `pubspec.lock`, bukan dari ingatan AI.
++
++## 4b. Verifikasi tambahan: false-positive finder di test
++
++Widget test pertama gagal bukan karena kode, melainkan karena finder-nya:
++`expect(find.byType(Card), findsNothing)` selalu gagal karena HomePage juga
++memiliki `Card` "Debug FCM". Diubah menjadi `find.text('Beasiswa prestasi')`.
++Pelajaran: bukti kegagalan test harus diisolasi (reproduksi + debug provider
++terpisah) sebelum menyalahkan kode AI.
++
++## 5. Keputusan terima/tolak per file
++
++| File AI | Keputusan | Alasan |
++| --- | --- | --- |
++| `search_announcements.dart` (use case) | **Terima + refactor** | Struktur benar, tapi `contains` langsung diganti lowercase; tetap murni domain |
++| Provider (`searchQuery`, `filteredAnnouncements`) | **Terima** | Pola menurunkan state sudah sesuai Riverpod yang dipakai project |
++| UI HomePage (TextField + empty state) | **Terima + sederhanakan** | Usulan `AnimatedSwitcher` dihapus — animasi menambah kompleksitas tanpa nilai uji; empty state dibuat statis sederhana |
++| Usulan ikon/micro-copy AI | **Tolak sebagian** | Ikon `Icons.search_off` dipakai, tapi teks panduan AI terlalu panjang — disederhanakan agar konsisten dengan gaya UI lain di app |
++| Test usulan AI | **Terima + perluas** | Tambah test case-insensitive (test merah pembukti bug) dan test query tak cocok |
++
++## 6. Bukti mesin hijau (final)
++
++```text
++flutter analyze  -> 1 info (nama package, keputusan tertulis week 8)
++dart format      -> 0 changed
++flutter test     -> 33/33 passed (5 test baru: 3 unit filter + 2 widget)
++```
++
++## 7. AI Prompt Challenge (review kode search)
++
++Prompt:
++
++```text
++Review kode search Flutter ini sebagai senior dev.
++Konteks: feature-first (presentation->domain<-data),
++Riverpod, mock repository Dio.
++Fokus: kebenaran, arsitektur, test. Abaikan style.
++Beri 3 temuan + level blocker/saran + alasan.
++```
++
++| # | Temuan AI | Level | Verifikasi | Keputusan |
++| --- | --- | --- | --- | --- |
++| 1 | `announcementsProvider.value` bisa `null` saat loading; filter jadi kosong sebelum data siap | Blocker | Benar — data pertama tampil memakai `const []` lalu terisi; tidak merusak UX karena empty state hanya transitif | **Diterima sebagai catatan** (perilaku aman: empty state sesaat, tanpa error) |
++| 2 | TextField tanpa `controller`/`textEditingController` tidak bisa diprogram dari luar | Saran | Salah untuk kasus ini — query cukup dari state Riverpod; controller hanya perlu bila teks dikendalikan kode | **Ditolak** — tidak ada kebutuhan nyata, menambah state tanpa manfaat |
++| 3 | Pencarian hanya pada judul, tidak mencari body | Saran | Benar secara fakta, tapi scope fitur memang "search judul" | **Ditolak** — di luar batas fitur; bisa jadi issue lanjutan |
+diff --git a/_07_week_7_clean_architecture/lib/features/announcements/domain/usecases/search_announcements.dart b/_07_week_7_clean_architecture/lib/features/announcements/domain/usecases/search_announcements.dart
+new file mode 100644
+index 0000000..888231c
+--- /dev/null
++++ b/_07_week_7_clean_architecture/lib/features/announcements/domain/usecases/search_announcements.dart
+@@ -0,0 +1,15 @@
++import '../entities/announcement.dart';
++
++/// Aturan pencarian judul pengumuman.
++///
++/// Murni domain: tidak tahu Riverpod, Dio, maupun widget. Query kosong
++/// berarti tanpa filter (kembalikan daftar apa adanya).
++class SearchAnnouncements {
++  const SearchAnnouncements();
++
++  List<Announcement> call(List<Announcement> items, String query) {
++    final q = query.trim().toLowerCase();
++    if (q.isEmpty) return items;
++    return items.where((a) => a.title.toLowerCase().contains(q)).toList();
++  }
++}
+diff --git a/_07_week_7_clean_architecture/lib/features/announcements/presentation/pages/home_page.dart b/_07_week_7_clean_architecture/lib/features/announcements/presentation/pages/home_page.dart
+index 273469a..68ebc8a 100644
+--- a/_07_week_7_clean_architecture/lib/features/announcements/presentation/pages/home_page.dart
++++ b/_07_week_7_clean_architecture/lib/features/announcements/presentation/pages/home_page.dart
+@@ -31,25 +31,52 @@ class HomePage extends ConsumerWidget {
+         children: [
+           Text('Pengumuman', style: Theme.of(context).textTheme.titleLarge),
+           const SizedBox(height: 8),
++          TextField(
++            onChanged: (value) =>
++                ref.read(searchQueryProvider.notifier).set(value),
++            decoration: const InputDecoration(
++              hintText: 'Cari judul pengumuman...',
++              prefixIcon: Icon(Icons.search),
++              border: OutlineInputBorder(),
++              isDense: true,
++            ),
++          ),
++          const SizedBox(height: 8),
+           announcements.when(
+             loading: () => const Padding(
+               padding: EdgeInsets.symmetric(vertical: 24),
+               child: Center(child: CircularProgressIndicator()),
+             ),
+             error: (error, _) => Text(messageForError(error)),
+-            data: (items) => Column(
+-              children: [
+-                for (final item in items)
+-                  Card(
+-                    child: ListTile(
+-                      title: Text(item.title),
+-                      subtitle: Text(item.body),
+-                      trailing: const Icon(Icons.chevron_right),
+-                      onTap: () => context.go(AppRoute.announcementOf(item.id)),
+-                    ),
++            data: (_) {
++              final items = ref.watch(filteredAnnouncementsProvider);
++              if (items.isEmpty) {
++                return const Padding(
++                  padding: EdgeInsets.symmetric(vertical: 32),
++                  child: Column(
++                    children: [
++                      Icon(Icons.search_off, size: 48),
++                      SizedBox(height: 12),
++                      Text('Tidak ada pengumuman yang cocok'),
++                    ],
+                   ),
+-              ],
+-            ),
++                );
++              }
++              return Column(
++                children: [
++                  for (final item in items)
++                    Card(
++                      child: ListTile(
++                        title: Text(item.title),
++                        subtitle: Text(item.body),
++                        trailing: const Icon(Icons.chevron_right),
++                        onTap: () =>
++                            context.go(AppRoute.announcementOf(item.id)),
++                      ),
++                    ),
++                ],
++              );
++            },
+           ),
+           const SizedBox(height: 24),
+           Text('Debug FCM', style: Theme.of(context).textTheme.titleLarge),
+diff --git a/_07_week_7_clean_architecture/lib/features/announcements/presentation/providers/announcement_providers.dart b/_07_week_7_clean_architecture/lib/features/announcements/presentation/providers/announcement_providers.dart
+index c8e5161..a6a17ee 100644
+--- a/_07_week_7_clean_architecture/lib/features/announcements/presentation/providers/announcement_providers.dart
++++ b/_07_week_7_clean_architecture/lib/features/announcements/presentation/providers/announcement_providers.dart
+@@ -4,6 +4,7 @@ import '../../data/repositories/announcement_repository_impl.dart';
+ import '../../domain/entities/announcement.dart';
+ import '../../domain/repositories/announcement_repository.dart';
+ import '../../domain/usecases/get_announcements.dart';
++import '../../domain/usecases/search_announcements.dart';
+ 
+ /// DI terpusat untuk fitur announcements. Widget hanya membaca state di
+ /// bawah, tidak pernah menyentuh repository atau data mock secara langsung.
+@@ -16,6 +17,10 @@ final getAnnouncementsProvider = Provider<GetAnnouncements>((ref) {
+   return GetAnnouncements(ref.watch(announcementRepositoryProvider));
+ });
+ 
++final searchAnnouncementsProvider = Provider<SearchAnnouncements>(
++  (ref) => const SearchAnnouncements(),
++);
++
+ /// State daftar pengumuman untuk UI.
+ final announcementsProvider = FutureProvider<List<Announcement>>((ref) async {
+   final result = await ref.watch(getAnnouncementsProvider).call();
+@@ -23,6 +28,29 @@ final announcementsProvider = FutureProvider<List<Announcement>>((ref) async {
+   return result.announcements;
+ });
+ 
++/// Kata kunci pencarian yang diketik pengguna (state UI saja).
++///
++/// Riverpod 3 sudah menghapus `StateProvider`; state mutable modern
++/// ditulis dengan [Notifier].
++class SearchQuery extends Notifier<String> {
++  @override
++  String build() => '';
++
++  void set(String value) => state = value;
++}
++
++final searchQueryProvider = NotifierProvider<SearchQuery, String>(
++  SearchQuery.new,
++);
++
++/// Daftar pengumuman hasil filter pencarian judul. Logika filter ada di
++/// use case domain [SearchAnnouncements], bukan di widget.
++final filteredAnnouncementsProvider = Provider<List<Announcement>>((ref) {
++  final items = ref.watch(announcementsProvider).value ?? const [];
++  final query = ref.watch(searchQueryProvider);
++  return ref.watch(searchAnnouncementsProvider).call(items, query);
++});
++
+ /// State satu pengumuman berdasarkan id (untuk halaman detail & deep link).
+ final announcementByIdProvider = FutureProvider.family<Announcement, String>((
+   ref,
+diff --git a/_07_week_7_clean_architecture/test/search_empty_state_test.dart b/_07_week_7_clean_architecture/test/search_empty_state_test.dart
+new file mode 100644
+index 0000000..586d93d
+--- /dev/null
++++ b/_07_week_7_clean_architecture/test/search_empty_state_test.dart
+@@ -0,0 +1,56 @@
++import 'package:flutter/material.dart';
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++import 'package:flutter_test/flutter_test.dart';
++
++import 'package:_07_week_7_clean_architecture/features/announcements/domain/entities/announcement.dart';
++import 'package:_07_week_7_clean_architecture/features/announcements/presentation/pages/home_page.dart';
++import 'package:_07_week_7_clean_architecture/features/announcements/presentation/providers/announcement_providers.dart';
++
++class _FixedQuery extends SearchQuery {
++  _FixedQuery(this._value);
++
++  final String _value;
++
++  @override
++  String build() => _value;
++}
++
++void main() {
++  Future<void> pumpHome(WidgetTester tester, {required String query}) async {
++    await tester.pumpWidget(
++      ProviderScope(
++        overrides: [
++          announcementsProvider.overrideWith(
++            (ref) async => const [
++              Announcement(
++                id: '1',
++                title: 'Beasiswa prestasi',
++                body: 'Pendaftaran dibuka',
++              ),
++            ],
++          ),
++          searchQueryProvider.overrideWith(() => _FixedQuery(query)),
++        ],
++        child: const MaterialApp(home: HomePage()),
++      ),
++    );
++    await tester.pump();
++    await tester.pump(const Duration(seconds: 1));
++  }
++
++  testWidgets('query tidak cocok menampilkan empty state', (tester) async {
++    await pumpHome(tester, query: 'zzz-tak-ada');
++
++    expect(find.text('Tidak ada pengumuman yang cocok'), findsOneWidget);
++    expect(find.text('Beasiswa prestasi'), findsNothing);
++  });
++
++  testWidgets('query cocok menampilkan daftar tanpa empty state', (
++    tester,
++  ) async {
++    await pumpHome(tester, query: 'beasiswa');
++
++    expect(find.text('Tidak ada pengumuman yang cocok'), findsNothing);
++    expect(find.text('Beasiswa prestasi'), findsOneWidget);
++  });
++}
+diff --git a/_07_week_7_clean_architecture/test/search_filter_test.dart b/_07_week_7_clean_architecture/test/search_filter_test.dart
+new file mode 100644
+index 0000000..132f099
+--- /dev/null
++++ b/_07_week_7_clean_architecture/test/search_filter_test.dart
+@@ -0,0 +1,38 @@
++import 'package:flutter_test/flutter_test.dart';
++
++import 'package:_07_week_7_clean_architecture/features/announcements/domain/entities/announcement.dart';
++import 'package:_07_week_7_clean_architecture/features/announcements/domain/usecases/search_announcements.dart';
++
++void main() {
++  const search = SearchAnnouncements();
++  const list = [
++    Announcement(
++      id: '1',
++      title: 'Beasiswa prestasi',
++      body: 'Pendaftaran dibuka',
++    ),
++    Announcement(
++      id: '2',
++      title: 'Pembayaran UKT dibuka',
++      body: 'Batas 30 Oktober',
++    ),
++    Announcement(
++      id: '3',
++      title: 'Jadwal kuliah berubah',
++      body: 'Pindah ruang A2',
++    ),
++    Announcement(id: '4', title: 'BEASISWA eksternal', body: 'Batch kedua'),
++  ];
++
++  test('query kosong mengembalikan daftar tanpa filter', () {
++    expect(search.call(list, ''), hasLength(4));
++  });
++
++  test('filter abaikan huruf besar/kecil', () {
++    expect(search.call(list, 'beasiswa'), hasLength(2));
++  });
++
++  test('query tak cocok mengembalikan kosong', () {
++    expect(search.call(list, 'zzz-tak-ada'), isEmpty);
++  });
++}
