@@ -54,10 +54,10 @@ void main() {
   test('Login menyimpan sesi saat autentikasi berhasil', () async {
     final session = _FakeSessionRepository();
 
-    final result = await Login(_FakeAuthRepository(), session).call(
-      email: 'mahasiswa@kampus.ac.id',
-      password: 'rahasia123',
-    );
+    final result = await Login(
+      _FakeAuthRepository(),
+      session,
+    ).call(email: 'mahasiswa@kampus.ac.id', password: 'rahasia123');
 
     expect(result.failure, isNull);
     expect(result.session, isNotNull);
@@ -67,10 +67,10 @@ void main() {
   test('Login tidak menyimpan sesi saat autentikasi gagal', () async {
     final session = _FakeSessionRepository();
 
-    final result = await Login(_FakeAuthRepository(fail: true), session).call(
-      email: 'salah@kampus.ac.id',
-      password: 'salah',
-    );
+    final result = await Login(
+      _FakeAuthRepository(fail: true),
+      session,
+    ).call(email: 'salah@kampus.ac.id', password: 'salah');
 
     expect(result.failure, isA<AuthFailure>());
     expect(result.session, isNull);

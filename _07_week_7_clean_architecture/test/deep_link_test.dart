@@ -26,7 +26,10 @@ void main() {
     });
 
     test('id dipakai saat route ada tapi tidak valid', () {
-      expect(routeFromMessage({'route': 'bukan-path', 'id': 7}), '/pengumuman/7');
+      expect(
+        routeFromMessage({'route': 'bukan-path', 'id': 7}),
+        '/pengumuman/7',
+      );
     });
   });
 

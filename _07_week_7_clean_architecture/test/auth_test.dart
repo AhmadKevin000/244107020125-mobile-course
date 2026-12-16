@@ -9,17 +9,19 @@ void main() {
   group('AuthRepositoryImpl', () {
     final repo = AuthRepositoryImpl();
 
-    test('authenticate berhasil mengembalikan access dan refresh token',
-        () async {
-      final result = await repo.authenticate(
-        email: 'mahasiswa@kampus.ac.id',
-        password: 'rahasia123',
-      );
-      expect(result.failure, isNull);
-      expect(result.session, isNotNull);
-      expect(result.session!.access, isNotEmpty);
-      expect(result.session!.refresh, isNotEmpty);
-    });
+    test(
+      'authenticate berhasil mengembalikan access dan refresh token',
+      () async {
+        final result = await repo.authenticate(
+          email: 'mahasiswa@kampus.ac.id',
+          password: 'rahasia123',
+        );
+        expect(result.failure, isNull);
+        expect(result.session, isNotNull);
+        expect(result.session!.access, isNotEmpty);
+        expect(result.session!.refresh, isNotEmpty);
+      },
+    );
 
     test('authenticate gagal saat kredensial salah', () async {
       final result = await repo.authenticate(
@@ -45,13 +47,13 @@ void main() {
 
   group('messageForError', () {
     DioException withStatus(int status) => DioException(
-          requestOptions: RequestOptions(path: '/pengumuman'),
-          type: DioExceptionType.badResponse,
-          response: Response(
-            requestOptions: RequestOptions(path: '/pengumuman'),
-            statusCode: status,
-          ),
-        );
+      requestOptions: RequestOptions(path: '/pengumuman'),
+      type: DioExceptionType.badResponse,
+      response: Response(
+        requestOptions: RequestOptions(path: '/pengumuman'),
+        statusCode: status,
+      ),
+    );
 
     test('401 menjadi pesan sesi berakhir', () {
       expect(messageForError(withStatus(401)), contains('Sesi berakhir'));
