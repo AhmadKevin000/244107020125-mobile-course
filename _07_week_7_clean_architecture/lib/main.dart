@@ -1,18 +1,59 @@
 import 'dart:async';
 
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/scheduler.dart';
 
 import 'infrastructure/messaging/push_provider.dart';
 import 'infrastructure/messaging/push_service.dart';
 import 'router.dart';
+
+/// Kolektor FrameTiming (Minggu 11): mengumpulkan metrik build/raster per
+/// frame dari engine — data yang sama yang ditampilkan DevTools — lalu
+/// mencetak ringkasan per jendela 60 frame agar bisa dievaluasi lewat logcat.
+class _PerfCollector {
+  static final _window = <FrameTiming>[];
+
+  static void onTimings(List<FrameTiming> timings) {
+    _window.addAll(timings);
+    if (_window.length < 60) return;
+    final builds =
+        _window.map((f) => f.buildDuration.inMicroseconds / 1000).toList()
+          ..sort();
+    final rasters =
+        _window.map((f) => f.rasterDuration.inMicroseconds / 1000).toList()
+          ..sort();
+    final p95 = builds[(builds.length - 1) * 95 ~/ 100];
+    final avgB = builds.fold<double>(0, (a, b) => a + b) / builds.length;
+    final avgR = rasters.fold<double>(0, (a, b) => a + b) / rasters.length;
+    final j16 = builds.where((b) => b > 16.7).length;
+    final j32 = builds.where((b) => b > 32.0).length;
+    // ignore: avoid_print
+    print(
+      'PERF_SUMMARY frames=${_window.length} '
+      'build_avg=${avgB.toStringAsFixed(1)}ms '
+      'build_p95=${p95.toStringAsFixed(1)}ms '
+      'raster_avg=${avgR.toStringAsFixed(1)}ms '
+      'jank16=$j16 jank32=$j32 '
+      'jank_pct=${(j16 * 100 ~/ _window.length)}%',
+    );
+    _window.clear();
+  }
+
+  static void install() {
+    SchedulerBinding.instance.addTimingsCallback(onTimings);
+  }
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
   // Harus terdaftar sebelum runApp supaya pesan saat app tidak aktif tertangani.
   registerBackgroundHandler();
+
+  if (!kReleaseMode) _PerfCollector.install();
 
   final container = ProviderContainer();
   final router = container.read(routerProvider);
