@@ -1,0 +1,17 @@
+Run: https://github.com/AhmadKevin000/244107020125-mobile-course/actions/runs/50230890662
+Commit: 76f5c03 (main) | Version: 1.0.1+2
+
+Steps (job test-and-build):
+  checkout / flutter-action / pub get ........ success
+  Format check (dart format --set-exit-if-changed) success
+  Static analysis (flutter analyze) .......... success
+  Test + coverage (flutter test --coverage) .. success (47/47)
+  Build APK (release) ........................ success
+  Build AAB (release) ........................ success
+  Upload artifacts (android-builds, 7 hari) .. success (76.6 MB)
+
+Riwayat run week 13:
+  #1 cd57c9a  FAILURE - static analysis (package_names)
+  #2 6d67741  FAILURE - static analysis (deprecated_member_use, stable 3.50)
+  #3 ecafb10  FAILURE - build APK (AGP 9.1.0 < minimum 9.1.1)
+  #4 76f5c03  SUCCESS - 10/10 step hijau, artifact tersimpan

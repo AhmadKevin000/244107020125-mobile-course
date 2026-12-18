@@ -1,0 +1,52 @@
+name: Flutter CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        # Project Flutter berada di subfolder repository.
+        working-directory: _07_week_7_clean_architecture
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - name: Format check
+        run: dart format --output=none --set-exit-if-changed .
+      - name: Static analysis
+        # --fatal-infos sengaja tidak dipakai: satu info package_names pada
+        # nama package berawalan underscore sudah punya keputusan tertulis.
+        run: flutter analyze
+      - name: Test + coverage
+        run: flutter test --coverage
+      - name: Build APK (release)
+        run: flutter build apk --release
+      - name: Build AAB (release)
+        run: flutter build appbundle --release
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-builds
+          # Path upload-artifact relatif terhadap root workspace, bukan
+          # working-directory, sehingga perlu disertakan manual.
+          path: |
+            _07_week_7_clean_architecture/build/app/outputs/flutter-apk/app-release.apk
+            _07_week_7_clean_architecture/build/app/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 7
