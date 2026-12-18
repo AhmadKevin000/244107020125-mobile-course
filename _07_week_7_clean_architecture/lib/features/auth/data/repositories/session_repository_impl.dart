@@ -30,5 +30,11 @@ class SessionRepositoryImpl implements SessionRepository {
   Future<String?> readRefresh() => _storage.read(key: _refreshKey);
 
   @override
-  Future<void> clear() => _storage.deleteAll();
+  Future<void> clear() async {
+    // Minggu 15 (hardening): hapus kunci sesi saja. deleteAll() sebelumnya
+    // ikut menghapus data milik fitur lain yang berbagi secure storage
+    // (mis. API key asisten AI di ai_api.dart).
+    await _storage.delete(key: _accessKey);
+    await _storage.delete(key: _refreshKey);
+  }
 }

@@ -1,0 +1,24 @@
+== Bukti dinamis (run-as pada build debug sendiri, emulator) ==
+
+$ ls shared_prefs — file preferensi biasa TIDAK memuat token sesi
+FlutterSecureKeyStorage.xml
+FlutterSecureStorage.xml
+FlutterSecureStorageConfiguration:FlutterSecureStorage.xml
+com.google.android.gms.appid.xml
+com.google.android.gms.measurement.prefs.xml
+com.google.firebase.crashlytics.xml
+com.google.firebase.messaging.xml
+io.flutter.firebase.messaging.callback.xml
+io.flutter.plugins.firebase.messaging.permissions.xml
+notification_plugin_cache.xml
+
+$ cat shared_prefs/FlutterSharedPreferences.xml — tidak ada; Flutter SharedPreferences tak dipakai untuk token
+cat: shared_prefs/FlutterSharedPreferences.xml: No such file or directory
+
+$ cat shared_prefs/FlutterSecureStorage.xml — token di sini TETENGENCRYPTED (EncryptedSharedPreferences/Keystore)
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="VGhpcyBpcyB0aGUgcHJlZml4IGZvciBhIHNlY3VyZSBzdG9yYWdlCg_refresh_token">kjLSdBwxMFY/rdLOKkpo4VIXKnfXBabwpX5UfGFTh/MxmJSVH57yVY9xJZurzMlAsSIaWOQv1cnt&#10;VlfjAWkgdv1c+A==&#10;    </string>
+    <string name="VGhpcyBpcyB0aGUgcHJlZml4IGZvciBhIHNlY3VyZSBzdG9yYWdlCg_access_token">Yfgf7oc4EfJn4I91kXs+myLgUB9yv8Imk+BxO+eBECL/tMWxzgF9/ILOrk6Ncacnlju+aqC/us9h&#10;oi9zcbRR7hsC&#10;    </string>
+</map>
+

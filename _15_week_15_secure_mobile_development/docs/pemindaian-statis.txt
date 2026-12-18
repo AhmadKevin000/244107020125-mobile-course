@@ -1,0 +1,19 @@
+== SEC-002: obfuscation build release ==
+\$ flutter build apk --release --obfuscate --split-debug-info=build/symbols
+Running Gradle task 'assembleRelease'...                           62.3s
+✓ Built build/app/outputs/flutter-apk/app-release.apk (51.0MB)
+build/symbols/:
+app.android-arm.symbols
+app.android-arm64.symbols
+app.android-x64.symbols
+
+== SEC-004: pemeriksaan statis — indikator nilai sensitif di lib/ ==
+\$ grep -RIn -E "(api[_-]?key|secret|password|token)" lib | hasil (semua dinilai manual)
+      59
+Temuan yang relevan (dinilai manual, bukan otomatis):
+lib/features/auth/domain/usecases/login.dart:22:    final result = await _auth.authenticate(email: email, password: password);
+lib/features/auth/presentation/providers/auth_providers.dart:41:    return token != null;
+lib/features/auth/presentation/providers/auth_providers.dart:44:  Future<void> login(String email, String password) async {
+lib/features/auth/presentation/providers/auth_providers.dart:49:          .call(email: email, password: password);
+lib/features/auth/presentation/pages/login_page.dart:16:  final _password = TextEditingController(text: 'rahasia123');
+lib/features/auth/presentation/pages/login_page.dart:18:  String? _passwordError;

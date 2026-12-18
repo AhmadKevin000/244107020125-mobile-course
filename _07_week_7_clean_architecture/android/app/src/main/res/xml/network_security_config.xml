@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Minggu 15: HTTPS wajib. Tidak ada pengecualian domain; semua API dan
+     Firebase memakai TLS. Cleartext (HTTP polos) ditolak juga di level
+     manifest (usesCleartextTraffic=false). -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <!-- Sertifikat sistem saja: CA user (mis. proxy MITM) ditolak. -->
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
