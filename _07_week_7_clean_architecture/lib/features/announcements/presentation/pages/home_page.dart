@@ -1,3 +1,6 @@
+import 'package:firebase_analytics/firebase_analytics.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -30,7 +33,15 @@ class HomePage extends ConsumerWidget {
         actions: [
           IconButton(
             tooltip: 'Asisten AI',
-            onPressed: () => context.go(AppRoute.assistant),
+            // Event Analytics non-sensitif (Minggu 14): hanya nama layar,
+            // tanpa isi chat atau identitas pengguna.
+            onPressed: () {
+              FirebaseAnalytics.instance.logEvent(
+                name: 'assistant_opened',
+                parameters: {'screen_name': 'home'},
+              );
+              context.go(AppRoute.assistant);
+            },
             icon: const Icon(Icons.smart_toy_outlined),
           ),
           IconButton(
@@ -68,7 +79,13 @@ class HomePage extends ConsumerWidget {
           final item = filtered[index - 1];
           return AnnouncementTile(
             announcement: item,
-            onTap: () => context.go(AppRoute.announcementOf(item.id)),
+            onTap: () {
+              FirebaseAnalytics.instance.logEvent(
+                name: 'announcement_opened',
+                parameters: {'screen_name': 'home'},
+              );
+              context.go(AppRoute.announcementOf(item.id));
+            },
           );
         },
       ),
@@ -176,6 +193,18 @@ class DebugFcmCard extends StatelessWidget {
                   _truncate(token),
                   style: const TextStyle(fontFamily: 'monospace'),
                 ),
+                // Alat verifikasi telemetry (Minggu 14): mengirim satu error
+                // non-fatal buatan ke Crashlytics. Hanya ada di build debug,
+                // tidak pernah ikut build rilis.
+                if (kDebugMode)
+                  TextButton(
+                    onPressed: () => FirebaseCrashlytics.instance.recordError(
+                      StateError('uji non-fatal telemetry week 14'),
+                      StackTrace.current,
+                      reason: 'verifikasi crashlytics',
+                    ),
+                    child: const Text('Uji laporan error non-fatal'),
+                  ),
               ],
             ),
           ),

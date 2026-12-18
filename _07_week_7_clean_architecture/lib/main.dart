@@ -1,6 +1,10 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -8,9 +12,25 @@ import 'infrastructure/messaging/push_provider.dart';
 import 'infrastructure/messaging/push_service.dart';
 import 'router.dart';
 
+/// Instance Analytics (Minggu 14): dipakai untuk event non-sensitif.
+FirebaseAnalytics get analytics => FirebaseAnalytics.instance;
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
+
+  // Monitoring (Minggu 14): crash fatal Flutter dan error uncaught pada
+  // platform thread diteruskan ke Crashlytics agar tampil di dashboard.
+  // Override onError tidak dipasang di bawah flutter test (integration test
+  // membutuhkan FlutterError.onError bawaan test binding).
+  if (!Platform.environment.containsKey('FLUTTER_TEST')) {
+    FlutterError.onError = FirebaseCrashlytics.instance.recordFlutterFatalError;
+  }
+  PlatformDispatcher.instance.onError = (error, stack) {
+    FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
+    return true;
+  };
+
   // Harus terdaftar sebelum runApp supaya pesan saat app tidak aktif tertangani.
   registerBackgroundHandler();
 

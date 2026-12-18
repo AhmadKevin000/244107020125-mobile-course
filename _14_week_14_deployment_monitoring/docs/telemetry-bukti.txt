@@ -1,0 +1,14 @@
+== Bukti Analytics (FA-SVC, upload event) ==
+12-18 12:44:54.454  1389 16545 V FA-SVC  : Logging event: origin=app,name=assistant_opened,params=Bundle[{screen_name=home, ga_event_origin(_o)=app}]
+
+== Bukti Crashlytics (recordError non-fatal tertangkap plugin) ==
+----------------FIREBASE CRASHLYTICS----------------
+The following exception was thrown verifikasi crashlytics:
+Bad state: uji non-fatal telemetry week 14
+
+
+== Settings Crashlytics (collect_logged_exceptions=true) ==
+collect_logged_exceptions":true
+
+== Transport upload Status Code: 200 ==
+I/TRuntime.CctTransportBackend(16779): Status Code: 200
