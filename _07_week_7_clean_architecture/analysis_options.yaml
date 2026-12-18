@@ -25,6 +25,12 @@ analyzer:
     # keputusan tertulis sejak week 7: lint ini disupresi sadar, bukan
     # diabaikan diam-diam (lihat laporan week 13).
     package_names: ignore
+    # Flutter stable 3.50 mendeprecated `package:flutter/material.dart` dan
+    # menyarankan migrasi ke `package:material_ui/material_ui.dart`.
+    # Migrasi menyentuh 12+ file (semua UI) dan perlu diverifikasi ulang di
+    # test/integration — didokumentasikan sebagai tindak lanjut week 13;
+    # supresi ini eksplisit dan di-review, bukan diabaikan diam-diam.
+    deprecated_member_use: ignore
 
 linter:
   # The lint rules applied to this project can be customized in the
